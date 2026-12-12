@@ -16,6 +16,23 @@
     return toBn(n.toLocaleString("en-US")) + "৳";
   }
 
+  /* ---- Google Sheet সংযোগ ----
+     Google Apps Script Web App URL এখানে বসান (নিচে ধাপ দেখুন)।
+     খালি রাখলে Sheet-এ সেভ হবে না, শুধু WhatsApp কাজ করবে। */
+  var SHEET_ENDPOINT = "https://script.google.com/macros/s/AKfycbxwlwQH2q1b7fpfLnaMNQCpWLq6F9do0HEiIDXc7DCv6hmkEoKPb0fKNQgSwGhPxMrrJQ/exec";
+
+  function saveToSheet(data) {
+    if (!SHEET_ENDPOINT) return;
+    try {
+      fetch(SHEET_ENDPOINT, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(data)
+      });
+    } catch (e) { /* নেটওয়ার্ক সমস্যা হলে চুপচাপ এড়িয়ে যাই */ }
+  }
+
   /* ---- কাউন্টডাউন টাইমার (প্রতি ভিজিটর অনুযায়ী স্থায়ী) ---- */
   var OFFER_DURATION = 2 * 24 * 60 * 60 * 1000; // ২ দিন
   var DEADLINE_KEY = "potato_starch_offer_deadline";
@@ -134,13 +151,40 @@
       }
 
       var opt = qty.options[qty.selectedIndex];
-      var total = parseInt(opt.getAttribute("data-price"), 10) || 0;
+      var sub = parseInt(opt.getAttribute("data-price"), 10) || 0;
+      var del = parseInt(opt.getAttribute("data-delivery"), 10);
+      if (isNaN(del)) del = 0;
+
+      var delLabel = del > 0 ? formatTaka(del) + " চার্জ" : "ফ্রি";
+
+      /* Google Sheet-এ অর্ডার সেভ */
+      saveToSheet({
+        date: new Date().toLocaleString("en-GB"),
+        name: name.value.trim(),
+        phone: phoneVal,
+        address: address.value.trim(),
+        quantity: opt.textContent.trim(),
+        productPrice: sub,
+        delivery: del,
+        total: sub + del
+      });
+
+      var msg =
+        "আসসালামু আলাইকুম, আমি অর্ডার করতে চাই।\n\n" +
+        "পণ্য: Pure Potato Starch Powder\n" +
+        "নাম: " + name.value.trim() + "\n" +
+        "মোবাইল: " + phoneVal + "\n" +
+        "ঠিকানা: " + address.value.trim() + "\n" +
+        "পরিমাণ: " + opt.textContent.trim() + "\n" +
+        "পণ্যের মূল্য: " + formatTaka(sub) + "\n" +
+        "ডেলিভারি চার্জ: " + delLabel + "\n" +
+        "সর্বমোট: " + formatTaka(sub + del);
+
+      window.open("https://wa.me/8801733344100?text=" + encodeURIComponent(msg), "_blank");
 
       status.className = "form__status ok";
       status.textContent =
-        "ধন্যবাদ " + name.value.trim() + "! আপনার অর্ডার (" +
-        opt.textContent.trim() + ") কনফার্ম হয়েছে। শীঘ্রই আমরা " +
-        toBn(phoneVal) + " নাম্বারে কল করব।";
+        "ধন্যবাদ " + name.value.trim() + "! WhatsApp-এ অর্ডারটি পাঠাতে 'Send' চাপুন।";
 
       form.reset();
       if (qty) { qty.selectedIndex = 0; updateSummary(); }
